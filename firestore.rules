@@ -1,0 +1,124 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 24
+        && data.provider is string
+        && data.provider in ['google', 'facebook']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOpenDoorsList(list) {
+      return list is list
+        && list.size() <= 500
+        && (list.size() == 0 || (list[0] is string && list[0].size() <= 40));
+    }
+
+    function isValidVillageSave(data, userId) {
+      return data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.edits is map
+        && data.edits.size() <= 4000
+        && isValidOpenDoorsList(data.openDoors)
+        && data.posX is number && data.posX >= -100000 && data.posX <= 100000
+        && data.posY is number && data.posY >= -20 && data.posY <= 200
+        && data.posZ is number && data.posZ >= -100000 && data.posZ <= 100000
+        && data.yaw is number && data.yaw >= -100 && data.yaw <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Owner-only player profile
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && incoming().keys().hasAll(['ownerId', 'displayName', 'provider', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'displayName', 'provider', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'provider', 'updatedAt']);
+      allow delete: if false;
+
+      // Owner-only saved village & houses subcollection (Master Gate checks parent profile exists & matches owner)
+      match /world/{docId} {
+        allow get: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'village'
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'village'
+          && isVerified()
+          && isOwner(userId)
+          && incoming().keys().hasAll(['ownerId', 'edits', 'openDoors', 'posX', 'posY', 'posZ', 'yaw', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'edits', 'openDoors', 'posX', 'posY', 'posZ', 'yaw', 'createdAt', 'updatedAt'])
+          && isValidVillageSave(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'village'
+          && isVerified()
+          && isOwner(userId)
+          && isValidVillageSave(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['edits', 'openDoors', 'posX', 'posY', 'posZ', 'yaw', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+        allow delete: if false;
+      }
+    }
+  }
+}

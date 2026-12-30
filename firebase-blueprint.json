@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player account profile for BLOCKFIELD cloud persistence.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Chosen in-game builder name."
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google", "facebook"],
+          "description": "Authentication provider used to sign in."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "provider", "createdAt", "updatedAt"]
+    },
+    "VillageSave": {
+      "title": "VillageSave",
+      "description": "Saved player village blocks, open doors/windows, and spawn location.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent user document."
+        },
+        "edits": {
+          "type": "object",
+          "description": "Map of 'x,y,z' coordinate keys to numeric BlockId values for permanent player builds."
+        },
+        "openDoors": {
+          "type": "array",
+          "description": "List of 'x,y,z' coordinate keys for open doors and glass windows."
+        },
+        "posX": {
+          "type": "number",
+          "description": "Last saved player X coordinate."
+        },
+        "posY": {
+          "type": "number",
+          "description": "Last saved player Y coordinate."
+        },
+        "posZ": {
+          "type": "number",
+          "description": "Last saved player Z coordinate."
+        },
+        "yaw": {
+          "type": "number",
+          "description": "Last saved player camera yaw in radians."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the save document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the save document was last updated."
+        }
+      },
+      "required": ["ownerId", "edits", "openDoors", "posX", "posY", "posZ", "yaw", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only player profile storing UID, chosen builder name, and sign-in provider."
+    },
+    "/users/{userId}/world/{docId}": {
+      "schema": { "$ref": "#/entities/VillageSave" },
+      "description": "Owner-only village world save subcollection (primary document id: 'village')."
+    }
+  }
+}
